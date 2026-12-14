@@ -42,6 +42,9 @@ function isSecretServiceKey(key) {
     return false;
 }
 
+const DEFAULT_PUBLIC_SUPABASE_URL = 'https://gpgxlasblqxyyynapwow.supabase.co';
+const DEFAULT_PUBLIC_SUPABASE_KEY = 'sb_publishable_mjTTcdENlsU1GgcDgycqmQ_7pqjDWEk';
+
 function resolveBackendSupabaseCredentials(env = process.env) {
     const url = normalizeEnvValue(env.SUPABASE_URL);
     // Priorizar SUPABASE_SERVICE_ROLE_KEY en servidor si existe; de lo contrario usar SUPABASE_KEY
@@ -52,22 +55,28 @@ function resolveBackendSupabaseCredentials(env = process.env) {
 }
 
 function getPublicSupabaseBrowserConfig(env = process.env) {
-    const supabaseUrl = normalizeEnvValue(env.SUPABASE_URL).replace(/\/+$/, '');
-    const candidates = [
+    const supabaseUrl = (normalizeEnvValue(env.SUPABASE_URL) || DEFAULT_PUBLIC_SUPABASE_URL).replace(/\/+$/, '');
+    const explicitCandidates = [
         normalizeEnvValue(env.SUPABASE_ANON_KEY),
         normalizeEnvValue(env.SUPABASE_PUBLIC_KEY),
         normalizeEnvValue(env.SUPABASE_KEY)
-    ];
+    ].filter(Boolean);
+
     let supabaseKey = '';
-    for (const candidate of candidates) {
-        if (candidate && !isSecretServiceKey(candidate)) {
-            supabaseKey = candidate;
-            break;
+    if (explicitCandidates.length > 0) {
+        for (const candidate of explicitCandidates) {
+            if (!isSecretServiceKey(candidate)) {
+                supabaseKey = candidate;
+                break;
+            }
         }
+    } else if (!isSecretServiceKey(DEFAULT_PUBLIC_SUPABASE_KEY)) {
+        supabaseKey = DEFAULT_PUBLIC_SUPABASE_KEY;
     }
+
     const validUrl = /^https?:\/\/[^/\s]+/i.test(supabaseUrl);
     return {
-        supabaseUrl: validUrl ? supabaseUrl : '',
+        supabaseUrl: (validUrl && supabaseKey) ? supabaseUrl : (validUrl ? supabaseUrl : ''),
         supabaseKey: validUrl ? supabaseKey : '',
         realtimeEnabled: Boolean(validUrl && supabaseKey)
     };

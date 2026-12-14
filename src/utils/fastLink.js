@@ -998,18 +998,11 @@ async function obtenerCuentaVinculada(discordId, { forceRemote = false } = {}) {
                 .eq('discord_id', key)
                 .maybeSingle();
 
-            if (!error) {
-                if (data && data.roblox_user_id) {
-                    const merged = { ...cached, ...data };
-                    fastLinkCache.set(key, merged);
-                    guardarLinksEnDisco();
-                    return merged;
-                }
-                if (!data && cached) {
-                    fastLinkCache.delete(key);
-                    guardarLinksEnDisco();
-                    return null;
-                }
+            if (!error && data && data.roblox_user_id) {
+                const merged = { ...cached, ...data };
+                fastLinkCache.set(key, merged);
+                guardarLinksEnDisco();
+                return merged;
             }
         } catch {
             // Continuar con caché local si hay fallo de red temporal

@@ -4044,9 +4044,25 @@
         async function hydrateRuntimeSupabaseConfigFromServer() {
             const existing = resolveSupabaseRuntimeConfig();
             if (existing.isConfigured) return existing;
-            const isStaticGhPages = /github\.io$/i.test(window.location.hostname || '');
-            if (isStaticGhPages || !/^https?:$/i.test(window.location.protocol)) {
+            if (!/^https?:$/i.test(window.location.protocol)) {
                 return existing;
+            }
+            const isStaticGhPages = /github\.io$/i.test(window.location.hostname || '');
+            if (isStaticGhPages) {
+                try {
+                    const resp = await fetch(`./supabase-config.js?t=${Date.now()}`, { cache: 'no-store' });
+                    if (resp.ok) {
+                        const txt = await resp.text();
+                        const match = txt.match(/__KORTEX_SUPABASE_CONFIG__\s*=\s*(\{[\s\S]*?\});/);
+                        if (match) {
+                            const parsed = JSON.parse(match[1]);
+                            if (parsed && parsed.supabaseUrl && parsed.supabaseKey) {
+                                window.__KORTEX_SUPABASE_CONFIG__ = parsed;
+                            }
+                        }
+                    }
+                } catch {}
+                return resolveSupabaseRuntimeConfig();
             }
             try {
                 const resp = await fetch('/api/supabase-config', { cache: 'no-store' });
@@ -5361,6 +5377,26 @@
                 return false;
             }
 
+            // Si el usuario pegó la URL de redirección con #access_token=... (por ej. si Supabase Site URL seguía en localhost:3000), procesarla directo
+            if (/access_token=([^&\s]+)/i.test(rawCode)) {
+                const tokenMatch = rawCode.match(/access_token=([^&\s]+)/i);
+                const extractedToken = tokenMatch ? decodeURIComponent(tokenMatch[1]) : '';
+                if (extractedToken) {
+                    if (dFeedback) {
+                        dFeedback.style.color = '#38BDF8';
+                        dFeedback.textContent = 'Validando token de Discord OAuth2...';
+                    }
+                    try {
+                        window.location.hash = `access_token=${encodeURIComponent(extractedToken)}`;
+                        const ok = await consumeSupabaseOAuthCallbackIfPresent();
+                        if (ok) {
+                            if (codeEl) codeEl.value = '';
+                            return true;
+                        }
+                    } catch {}
+                }
+            }
+
             const rpcDiscordId = isDiscordSnowflake(typedId)
                 ? typedId
                 : (currentSessionId.startsWith('rblx_') ? currentSessionId : getRealDiscordId());
@@ -5742,8 +5778,10 @@
 
                 if (!authUser && accessToken) {
                     if (sdkClient && sdkClient.auth && typeof sdkClient.auth.getUser === 'function') {
-                        const { data } = await sdkClient.auth.getUser(accessToken);
-                        if (data && data.user) authUser = data.user;
+                        try {
+                            const { data } = await sdkClient.auth.getUser(accessToken);
+                            if (data && data.user) authUser = data.user;
+                        } catch {}
                     }
                     if (!authUser) {
                         const userResp = await fetch(`${supabaseUrl}/auth/v1/user`, {
@@ -5753,7 +5791,7 @@
                             }
                         });
                         authUser = await userResp.json().catch(() => null);
-                        if (!userResp.ok || !authUser) return false;
+                        if (!userResp.ok || !authUser) authUser = null;
                     }
                 }
 
@@ -5785,7 +5823,19 @@
                 ).trim();
                 const avatarUrl = String(meta.avatar_url || meta.picture || '').trim();
 
-                if (!isDiscordSnowflake(discordId)) return false;
+                if (!isDiscordSnowflake(discordId)) {
+                    try {
+                        window.history.replaceState({}, document.title, `${window.location.pathname}#cuenta`);
+                    } catch {}
+                    openAccountPopover('accounts');
+                    selectPrimaryLoginMethod('discord');
+                    const fb = document.getElementById('discord-feedback');
+                    if (fb) {
+                        fb.style.color = '#F0B232';
+                        fb.textContent = 'Discord no devolvió tu ID numérico de usuario. Verificá los scopes (identify email) o ingresá con tu clave KTX-XXXXXX.';
+                    }
+                    return true;
+                }
 
                 const prevSessionId = getActiveDiscordId();
                 const prevBackup = readLocalAccountBackup();
@@ -5852,8 +5902,18 @@
                 } catch {}
                 openAccountPopover('accounts');
                 return true;
-            } catch {
-                return false;
+            } catch (err) {
+                try {
+                    window.history.replaceState({}, document.title, `${window.location.pathname}#cuenta`);
+                } catch {}
+                openAccountPopover('accounts');
+                selectPrimaryLoginMethod('discord');
+                const fb = document.getElementById('discord-feedback');
+                if (fb) {
+                    fb.style.color = '#F0B232';
+                    fb.textContent = `No pudimos completar el inicio de sesión con Discord (${err?.message || 'error de red'}). Reintentá o usá tu clave KTX-XXXXXX.`;
+                }
+                return true;
             }
         }
 

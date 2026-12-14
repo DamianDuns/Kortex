@@ -862,4 +862,40 @@ BEGIN
 END;
 $$;
 
+-- Permitir sincronización de tablas del bot cuando se utiliza SUPABASE_KEY (anon / publishable)
+DO $$
+DECLARE
+    v_tbl text;
+    v_pol text;
+BEGIN
+    FOREACH v_tbl IN ARRAY ARRAY[
+        'guilds',
+        'roblox_wishlist',
+        'user_links',
+        'discord_configs',
+        'account_history',
+        'pending_robux',
+        'user_redeemed_codes',
+        'game_update_subscriptions',
+        'tycoon_profiles',
+        'tycoon_inventory'
+    ]
+    LOOP
+        IF to_regclass('public.' || v_tbl) IS NOT NULL THEN
+            v_pol := v_tbl || '_kortex_sync_policy';
+            IF NOT EXISTS (
+                SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = v_tbl AND policyname = v_pol
+            ) THEN
+                EXECUTE format(
+                    'CREATE POLICY %I ON public.%I FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);',
+                    v_pol,
+                    v_tbl
+                );
+            END IF;
+            EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON public.%I TO anon, authenticated;', v_tbl);
+        END IF;
+    END LOOP;
+END;
+$$;
+
 

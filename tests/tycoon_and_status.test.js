@@ -1356,8 +1356,10 @@ test('Supabase client uses SUPABASE_URL & SUPABASE_KEY, blocks service_role leak
     assert.ok(indexHtml.includes('isKtxBotCode'), 'docs/index.html must separate /config KTX bot codes from OAuth PKCE codes');
     assert.ok(indexHtml.includes('getCanonicalOAuthRedirectUrl'), 'docs/index.html must normalize canonical redirectTo URL for GitHub Pages');
 
-    assert.ok(supabaseWebCfg.includes('"supabaseUrl": ""'), 'Committed docs/supabase-config.js must have empty supabaseUrl');
-    assert.ok(supabaseWebCfg.includes('"supabaseKey": ""'), 'Committed docs/supabase-config.js must have empty supabaseKey');
+    assert.ok(supabaseWebCfg.includes('https://gpgxlasblqxyyynapwow.supabase.co'), 'Committed docs/supabase-config.js must have active public supabaseUrl for GitHub Pages');
+    assert.ok(supabaseWebCfg.includes('sb_publishable_'), 'Committed docs/supabase-config.js must use public publishable key');
+    assert.equal(supabaseWebCfg.includes('sb_secret_'), false, 'Committed docs/supabase-config.js must never contain sb_secret_');
+    assert.ok(supabaseWebCfg.includes('"realtimeEnabled": true'), 'Committed docs/supabase-config.js must have realtimeEnabled: true');
 
     assert.ok(workflowYml.includes('SUPABASE_URL'), 'GitHub Pages workflow must inject SUPABASE_URL');
     assert.ok(workflowYml.includes('SUPABASE_KEY'), 'GitHub Pages workflow must inject SUPABASE_KEY');
